@@ -33,6 +33,12 @@ from speechbrain.dataio.dataio import read_audio
 from speechbrain.processing.signal_processing import reverberate
 import torchaudio
 import mutagen
+# scipy 1.17+ removed sph_harm; acoustics needs it — provide a compatibility shim (sph_harm_y has m,n order swapped)
+import scipy.special as _scipy_special
+if not hasattr(_scipy_special, "sph_harm") and hasattr(_scipy_special, "sph_harm_y"):
+    def _sph_harm(m, n, theta, phi):
+        return _scipy_special.sph_harm_y(n, m, theta, phi)
+    _scipy_special.sph_harm = _sph_harm
 import acoustics
 import soundfile as sf  # Added for monkeypatch
 

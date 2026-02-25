@@ -683,13 +683,41 @@ if __name__ == '__main__':
     negative_test_output_dir = os.path.join(config["output_dir"], "negative_test")
     feature_save_dir = config["output_dir"]
 
-    # Get paths for impulse response and background audio files
-    rir_paths = [i.path for j in config["rir_paths"] for i in os.scandir(j)]
+    # Resolve optional Piper TTS model (e.g. en_GB-alba-medium for British English Female)
+    piper_model = config.get("piper_model")
+    if piper_model:
+        piper_base = os.path.abspath(config["piper_sample_generator_path"])
+        if not os.path.isabs(piper_model):
+            model_name = piper_model if piper_model.endswith(".onnx") else piper_model + ".onnx"
+            piper_model = os.path.join(piper_base, "models", model_name)
+        else:
+            piper_model = os.path.abspath(piper_model)
+        if not os.path.isfile(piper_model):
+            raise FileNotFoundError(
+                f"Piper model not found: {piper_model}. "
+                "Download it (e.g. from https://huggingface.co/rhasspy/piper-voices) into piper-sample-generator/models/"
+            )
+        logging.info(f"Using Piper TTS model: {piper_model}")
+    else:
+        piper_model = None  # generate_samples will use its default (en_US-libritts_r-medium)
+
+    # Get paths for impulse response and background audio files (skip missing dirs so training can still run)
+    rir_paths = []
+    for j in config["rir_paths"]:
+        p = os.path.abspath(j) if not os.path.isabs(j) else j
+        if os.path.isdir(p):
+            rir_paths.extend([i.path for i in os.scandir(p)])
+        else:
+            logging.warning(f"RIR path missing or not a directory, skipping: {p}")
     background_paths = []
     if len(config["background_paths_duplication_rate"]) != len(config["background_paths"]):
         config["background_paths_duplication_rate"] = [1]*len(config["background_paths"])
     for background_path, duplication_rate in zip(config["background_paths"], config["background_paths_duplication_rate"]):
-        background_paths.extend([i.path for i in os.scandir(background_path)]*duplication_rate)
+        p = os.path.abspath(background_path) if not os.path.isabs(background_path) else background_path
+        if os.path.isdir(p):
+            background_paths.extend([i.path for i in os.scandir(p)]*duplication_rate)
+        else:
+            logging.warning(f"Background path missing or not a directory, skipping: {p}")
 
     if args.generate_clips is True:
         # Generate positive clips for training
@@ -698,13 +726,16 @@ if __name__ == '__main__':
             os.mkdir(positive_train_output_dir)
         n_current_samples = len(os.listdir(positive_train_output_dir))
         if n_current_samples <= 0.95*config["n_samples"]:
-            generate_samples(
+            gen_kw = dict(
                 text=config["target_phrase"], max_samples=config["n_samples"]-n_current_samples,
                 batch_size=config["tts_batch_size"],
                 noise_scales=[0.98], noise_scale_ws=[0.98], length_scales=[0.75, 1.0, 1.25],
                 output_dir=positive_train_output_dir, auto_reduce_batch_size=True,
                 file_names=[uuid.uuid4().hex + ".wav" for i in range(config["n_samples"])]
             )
+            if piper_model:
+                gen_kw["model"] = piper_model
+            generate_samples(**gen_kw)
             torch.cuda.empty_cache()
         else:
             logging.warning(f"Skipping generation of positive clips for training, as ~{config['n_samples']} already exist")
@@ -715,10 +746,15 @@ if __name__ == '__main__':
             os.mkdir(positive_test_output_dir)
         n_current_samples = len(os.listdir(positive_test_output_dir))
         if n_current_samples <= 0.95*config["n_samples_val"]:
-            generate_samples(text=config["target_phrase"], max_samples=config["n_samples_val"]-n_current_samples,
-                             batch_size=config["tts_batch_size"],
-                             noise_scales=[1.0], noise_scale_ws=[1.0], length_scales=[0.75, 1.0, 1.25],
-                             output_dir=positive_test_output_dir, auto_reduce_batch_size=True)
+            gen_kw = dict(
+                text=config["target_phrase"], max_samples=config["n_samples_val"]-n_current_samples,
+                batch_size=config["tts_batch_size"],
+                noise_scales=[1.0], noise_scale_ws=[1.0], length_scales=[0.75, 1.0, 1.25],
+                output_dir=positive_test_output_dir, auto_reduce_batch_size=True
+            )
+            if piper_model:
+                gen_kw["model"] = piper_model
+            generate_samples(**gen_kw)
             torch.cuda.empty_cache()
         else:
             logging.warning(f"Skipping generation of positive clips testing, as ~{config['n_samples_val']} already exist")
@@ -736,12 +772,16 @@ if __name__ == '__main__':
                     N=config["n_samples"]//len(config["target_phrase"]),
                     include_partial_phrase=1.0,
                     include_input_words=0.2))
-            generate_samples(text=adversarial_texts, max_samples=config["n_samples"]-n_current_samples,
-                             batch_size=config["tts_batch_size"]//7,
-                             noise_scales=[0.98], noise_scale_ws=[0.98], length_scales=[0.75, 1.0, 1.25],
-                             output_dir=negative_train_output_dir, auto_reduce_batch_size=True,
-                             file_names=[uuid.uuid4().hex + ".wav" for i in range(config["n_samples"])]
-                             )
+            gen_kw = dict(
+                text=adversarial_texts, max_samples=config["n_samples"]-n_current_samples,
+                batch_size=config["tts_batch_size"]//7,
+                noise_scales=[0.98], noise_scale_ws=[0.98], length_scales=[0.75, 1.0, 1.25],
+                output_dir=negative_train_output_dir, auto_reduce_batch_size=True,
+                file_names=[uuid.uuid4().hex + ".wav" for i in range(config["n_samples"])]
+            )
+            if piper_model:
+                gen_kw["model"] = piper_model
+            generate_samples(**gen_kw)
             torch.cuda.empty_cache()
         else:
             logging.warning(f"Skipping generation of negative clips for training, as ~{config['n_samples']} already exist")
@@ -759,13 +799,45 @@ if __name__ == '__main__':
                     N=config["n_samples_val"]//len(config["target_phrase"]),
                     include_partial_phrase=1.0,
                     include_input_words=0.2))
-            generate_samples(text=adversarial_texts, max_samples=config["n_samples_val"]-n_current_samples,
-                             batch_size=config["tts_batch_size"]//7,
-                             noise_scales=[1.0], noise_scale_ws=[1.0], length_scales=[0.75, 1.0, 1.25],
-                             output_dir=negative_test_output_dir, auto_reduce_batch_size=True)
+            gen_kw = dict(
+                text=adversarial_texts, max_samples=config["n_samples_val"]-n_current_samples,
+                batch_size=config["tts_batch_size"]//7,
+                noise_scales=[1.0], noise_scale_ws=[1.0], length_scales=[0.75, 1.0, 1.25],
+                output_dir=negative_test_output_dir, auto_reduce_batch_size=True
+            )
+            if piper_model:
+                gen_kw["model"] = piper_model
+            generate_samples(**gen_kw)
             torch.cuda.empty_cache()
         else:
             logging.warning(f"Skipping generation of negative clips for testing, as ~{config['n_samples_val']} already exist")
+
+        # Optionally add user-recorded positive clips (e.g. real voices saying the wake word) so the model fires on them
+        user_clips_dir = config.get("user_positive_clips_dir")
+        if user_clips_dir and os.path.isdir(user_clips_dir):
+            logging.info("#"*50 + "\nAdding user-recorded positive clips\n" + "#"*50)
+            import soundfile as sf
+            user_wavs = list(Path(user_clips_dir).glob("*.wav"))
+            if not user_wavs:
+                logging.warning(f"No .wav files found in user_positive_clips_dir: {user_clips_dir}")
+            else:
+                TARGET_SR = 16000
+                for idx, src in enumerate(user_wavs):
+                    try:
+                        data, sr = sf.read(str(src), dtype="float32")
+                        if data.ndim == 2:
+                            data = data.mean(axis=1)
+                        if sr != TARGET_SR:
+                            import librosa
+                            data = librosa.resample(data, orig_sr=sr, target_sr=TARGET_SR)
+                        data = (np.clip(data, -1.0, 1.0) * 32767).astype(np.int16)
+                        base = f"user_{idx}_{src.stem}.wav"
+                        dest = os.path.join(positive_train_output_dir, base)
+                        scipy.io.wavfile.write(dest, TARGET_SR, data)
+                        logging.info(f"  Added user clip: {src.name}")
+                    except Exception as e:
+                        logging.warning(f"  Skipped {src.name}: {e}")
+                logging.info(f"  Added {len(user_wavs)} user recording(s) to positive_train and positive_test")
 
     # Set the total length of the training clips based on the ~median generated clip duration, rounding to the nearest 1000 samples
     # and setting to 32000 when the median + 750 ms is close to that, as it's a good default value

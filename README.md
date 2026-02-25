@@ -129,18 +129,69 @@ streamlit run app.py
 | Training Steps | 5000 | Model training iterations |
 | False Activation Penalty | 1500 | Reduces false positives |
 
-## CLI Training
+## Training for "Alexa" (or other custom phrases)
 
-For advanced users:
+This repo can train an OpenWakeWord model for any phrase, including **"Alexa"** (useful when end-users are already used to that wake word).
 
-```bash
-python train_local.py
-```
+- **WebUI:** Enter `Alexa` in **Target Wakeword**, optionally click **Generate Preview** to check TTS pronunciation, then **Start Training**.
+- **CLI:** `train_local.py` is preconfigured for `Alexa`. Run `python train_local.py` (or change `target_word` in the file for another phrase).
 
-Edit the file to configure:
-- `target_word` - Your wake word
-- `number_of_examples` - Training sample count
+### Alexa with British English Female voice only (Piper)
+
+To train **"Alexa"** using only the **British English Female** Piper voice (e.g. for consistent accent):
+
+1. **Download the Piper voice** (one-time):
+   ```bash
+   python download_piper_voice.py en_GB-alba-medium
+   ```
+   List other voices: `python download_piper_voice.py --list`
+
+2. **Train via WebUI:** Enter `Alexa` in **Target Wakeword**, set **Piper voice (optional)** to `en_GB-alba-medium`, then **Start Training**.
+
+3. **Train via CLI** using the example config (run from repo root):
+   ```bash
+   python download_piper_voice.py en_GB-alba-medium
+   python openwakeword/openwakeword/train.py --training_config openwakeword/examples/alexa_en_gb_female.yml --generate_clips --train_model
+   ```
+   Ensure `mit_rirs`, `audioset_16k`/`fma`, and `validation_set_features.npy` exist (e.g. run `install.ps1` or `download_data.py` and `download_rirs.py` first).
+
+Edit `train_local.py` to adjust:
+- `target_word` - Your wake word (e.g. `'Alexa'`)
+- `number_of_examples` - Training sample count (more = often better; try 5000+)
 - `number_of_training_steps` - Training iterations
+- `false_activation_penalty` - Higher values reduce false positives
+
+## Zero detections on your users’ voice (e.g. “Alexa”)
+
+If the **pre-trained Alexa model gives no detections** when your end-users (e.g. elderly users with different accents or speech) say “Alexa”, the verifier approach cannot help — the verifier only runs *after* the base model fires. Instead, **train a custom Alexa model and feed in the users’ own recordings** so the model learns to fire on their voice.
+
+1. **Record ~20 short WAVs** of the target users saying “Alexa” (any sample rate; the pipeline will convert to 16 kHz mono).
+2. Put them in a folder, e.g. `alexa_recordings/`.
+3. In `train_local.py` set:
+   - `user_recordings_dir = Path("alexa_recordings")`  (or the full path to that folder).
+4. Run the usual pipeline:
+   ```bash
+   python train_local.py
+   ```
+   Step 1 (Generate Clips) will create TTS “Alexa” clips and **copy your user WAVs** into the positive training set. The model is then trained on both synthetic and real recordings, so it learns to detect your users’ way of saying “Alexa”. Use the resulting `my_custom_model/Alexa.onnx` (or the path shown in the script) in HAwake or your app.
+
+| Item | Notes |
+|------|--------|
+| **Folder** | Any path; set `user_recordings_dir` in `train_local.py`. Relative paths are relative to the repo root. |
+| **Format** | `.wav` files; other sample rates/channels are resampled to 16 kHz mono automatically. |
+| **Count** | ~20 clips (e.g. 10 per person) is a good start; more can help. |
+
+## Voice-specific “Alexa” with a verifier (only if the base model already fires)
+
+Use a **custom verifier** only when the built-in (or your custom) Alexa model **already gives detections** and you want to **restrict** activation to a few specific people. If you get **zero detections** on your users, use the approach above (user recordings in training) instead.
+
+1. Record ~20 clips of users saying “Alexa” and 5–10 clips of other speech (no “Alexa”).
+2. Train the verifier:
+   ```bash
+   python train_alexa_verifier.py --positive_dir path/to/alexa_recordings --negative_dir path/to/other_speech --output alexa_verifier.pkl
+   ```
+   Use `--convert` if clips are from a phone (resample to 16 kHz mono).
+3. Load model with verifier: `Model(wakeword_models=["alexa"], custom_verifier_models={"alexa": "alexa_verifier.pkl"}, ...)`. High score only when the detector fires **and** the verifier accepts the voice.
 
 ## Integration with HAwake Android
 
@@ -168,12 +219,13 @@ python check_opset.py my_model.onnx
 ## Project Structure
 
 ```
-├── app.py                 # Streamlit WebUI
-├── train_local.py         # CLI training script
-├── check_opset.py         # ONNX version checker
-├── convert_models.py      # Opset conversion utility
-├── merge_models.py        # Merge embedding + classifier
-├── openwakeword/          # OpenWakeWord library (modified)
+├── app.py                     # Streamlit WebUI
+├── train_local.py             # CLI training script
+├── train_alexa_verifier.py    # Voice-specific verifier from user recordings (Alexa)
+├── check_opset.py             # ONNX version checker
+├── convert_models.py          # Opset conversion utility
+├── merge_models.py            # Merge embedding + classifier
+├── openwakeword/              # OpenWakeWord library (modified)
 │   └── openwakeword/
 │       ├── train.py       # Training logic
 │       └── resources/
@@ -183,6 +235,23 @@ python check_opset.py my_model.onnx
 
 ## Troubleshooting
 
+### Getting it running (errors and missing deps)
+
+If training fails with import or runtime errors:
+
+1. **Full install (recommended):** From repo root run `.\install.ps1` (Windows) or `./install.sh` (Linux/macOS). This installs dependencies, patches speechbrain for torchaudio 2.10+, and downloads RIRs and background data.
+
+2. **Python 3.14:** The project works with Python 3.14. You may need:
+   - `pip install pkg-resources-backport` (for `pronouncing`)
+   - `pip install "torchvision>=0.24"` (for `torchmetrics` / `VGG16_Weights`)
+   - After installing speechbrain, run `python patch_speechbrain.py` for torchaudio 2.10+.
+
+3. **Piper TTS (synthetic samples):** Ensure `piper-tts` and `pathvalidate` are installed (`pip install piper-tts pathvalidate`). The Piper CLI is used as `python -m piper`; if you see "No module named piper", install piper-tts.
+
+4. **Missing RIR/background dirs:** Training will still run if `mit_rirs`, `audioset_16k`, or `fma` are missing; those paths are skipped with a warning. For best quality, run the install script or `download_data.py` and `download_rirs.py`.
+
+5. **scipy / acoustics:** On scipy 1.17+, `sph_harm` was removed; the openwakeword data module includes a compatibility shim. If you see `cannot import name 'sph_harm'`, ensure you have the latest openwakeword (editable install).
+
 ### GPU Issues
 
 | Issue | Solution |
@@ -191,6 +260,10 @@ python check_opset.py my_model.onnx
 | Training fails on GPU | Enable "Force CPU Mode" in WebUI sidebar |
 | CUDA not available | Use the **.venv312** env (Python 3.12 + PyTorch cu118). Run `.\run_webui.ps1` — it prefers .venv312 when present. Or activate .venv312 and run `streamlit run app.py`. |
 | Wrong GPU detected | Set `CUDA_VISIBLE_DEVICES=0` environment variable |
+
+**Older GPUs (e.g. GeForce GTX 1050 Ti):** Pascal and older cards work best with PyTorch’s **CUDA 11.8** build (`cu118`), which has lower driver requirements and is well tested. Use Python 3.11 or 3.12 (PyTorch does not ship CUDA wheels for 3.14 yet). Create a venv with 3.12, then:
+`pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118`
+Ensure your NVIDIA driver is **≥ 520** (Windows). You do not need to install the CUDA Toolkit; the PyTorch wheel includes the runtime.
 
 The WebUI has a **"Force CPU Mode"** checkbox under Hardware settings that lets you disable GPU even if one is detected. This is useful for:
 - Very new GPUs that don't have PyTorch kernels yet

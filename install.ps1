@@ -135,17 +135,9 @@ python patch_torch_audiomentations.py
 Write-Host "[*] Checking DeepPhonemizer compatibility..." -ForegroundColor Cyan
 python patch_dp.py
 
-# Patch speechbrain for torchaudio 2.1+ compatibility
-$sbFile = ".venv\Lib\site-packages\speechbrain\utils\torch_audio_backend.py"
-if (Test-Path $sbFile) {
-    $content = Get-Content $sbFile -Raw
-    if ($content -match 'torchaudio\.set_audio_backend') {
-        Write-Host "[*] Patching speechbrain for torchaudio 2.1+ compatibility..." -ForegroundColor Cyan
-        $content = $content -replace 'torchaudio\.set_audio_backend\([^)]+\)', 'pass  # Removed: torchaudio.set_audio_backend (deprecated in 2.1+)'
-        Set-Content $sbFile $content -NoNewline
-        Write-Host "[✓] Patched speechbrain" -ForegroundColor Green
-    }
-}
+# Patch speechbrain for torchaudio 2.1+ / 2.10+ compatibility (set_audio_backend, list_audio_backends)
+Write-Host "[*] Patching speechbrain for torchaudio compatibility..." -ForegroundColor Cyan
+python patch_speechbrain.py
 
 if (Test-Path "piper-sample-generator\requirements.txt") {
     pip install -r piper-sample-generator\requirements.txt -q

@@ -7,11 +7,16 @@ from pathlib import Path
 # Force CPU to avoid CUDA kernel errors on RTX 5060 Ti
 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
 
-# Configuration
-target_word = 'hey mycroft'
-number_of_examples = 1000 
+# Configuration — train for "Alexa" (single-word wake phrase)
+target_word = 'Alexa'
+number_of_examples = 1000
 number_of_training_steps = 1000
 false_activation_penalty = 1500
+
+# Optional: folder of WAVs of real users saying the wake word (so the model fires on their voice).
+# Use this when the pre-trained Alexa model gives zero detections for your users.
+# Example: user_recordings_dir = Path("alexa_recordings")  or  "C:/path/to/alexa_clips"
+user_recordings_dir = None  # set to a path to add ~20 user recordings as positive training data
 
 python_exe = sys.executable
 
@@ -42,6 +47,16 @@ def main():
     config["target_recall"] = 0.25
     config["output_dir"] = str(project_root / "my_custom_model")
     config["max_negative_weight"] = false_activation_penalty
+
+    if user_recordings_dir is not None:
+        path = Path(user_recordings_dir)
+        if not path.is_absolute():
+            path = project_root / path
+        if path.is_dir():
+            config["user_positive_clips_dir"] = str(path)
+            print(f"✅ User recordings will be added from: {path}")
+        else:
+            print(f"⚠️ user_recordings_dir not found: {path} (ignored)")
 
     # Set data paths relative to project root
     config["background_paths"] = [str(project_root / 'audioset_16k'), str(project_root / 'fma')]

@@ -1,4 +1,6 @@
 # Core training dependencies
+# pkg_resources needed for pronouncing on Python 3.14+ (setuptools no longer bundles it)
+pkg-resources-backport>=1.0.0
 -e ./openwakeword
 mutagen==1.47.0
 torchinfo==1.8.0
@@ -7,7 +9,8 @@ speechbrain==0.5.14
 audiomentations==0.33.0
 torch-audiomentations>=0.11.1  # 0.11.1+ removes deprecated set_audio_backend call
 acoustics==0.2.6
-onnxruntime-gpu==1.20.1
+# Inference: onnxruntime (GPU users can pip install onnxruntime-gpu separately if available)
+onnxruntime>=1.20.0
 onnxsim
 onnx2tf
 onnx
@@ -17,7 +20,7 @@ pronouncing==0.2.0
 datasets==2.14.6
 pyarrow>=8.0.0,<18
 deep-phonemizer==0.0.19
-scipy>=1.7.0,<1.14.0  # Pin to avoid sph_harm removal in 1.14+
+scipy>=1.7.0  # 1.14+ removes sph_harm from scipy.special; use 1.7–1.13 if you need it
 tqdm
 librosa>=0.10.0  # For audio resampling
 soundfile>=0.12.1  # For FLAC decoding

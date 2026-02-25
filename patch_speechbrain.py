@@ -1,8 +1,9 @@
 """
-Patch speechbrain for torchaudio 2.1+ compatibility.
+Patch speechbrain for torchaudio 2.1+ / 2.10+ compatibility.
 
-In newer torchaudio versions (2.1+), torchaudio.list_audio_backends() was removed.
-This script patches speechbrain to handle this gracefully.
+- torchaudio 2.1+: set_audio_backend() was deprecated/removed.
+- torchaudio 2.10+: list_audio_backends() was removed.
+This script patches speechbrain to handle both gracefully.
 """
 
 import os
@@ -20,45 +21,61 @@ def find_speechbrain_file():
             return Path(target_file)
     except ImportError:
         pass
-    
+
     # Fallback: try common venv locations
     script_dir = os.path.dirname(os.path.abspath(__file__))
     venv_path = Path(script_dir) / ".venv" / "Lib" / "site-packages" / "speechbrain" / "utils" / "torch_audio_backend.py"
     if venv_path.exists():
         return venv_path
-    
+
     return None
 
 
 def patch_speechbrain():
     target_file = find_speechbrain_file()
-    
+
     if target_file is None:
         print("[!] speechbrain not found - skipping patch")
         return False
-    
+
     print(f"[*] Found speechbrain at: {target_file}")
-    
+
     content = target_file.read_text(encoding='utf-8')
-    
-    # Check if already patched
-    if "# Patched for torchaudio 2.1+" in content or "torchaudio.set_audio_backend" not in content:
-        print("[✓] speechbrain doesn't need patching or already patched")
+    changed = False
+
+    # Patch 1: list_audio_backends removed in torchaudio 2.10+
+    if "list_audio_backends" in content and "getattr(torchaudio" not in content:
+        content = content.replace(
+            "available_backends = torchaudio.list_audio_backends()",
+            "# list_audio_backends removed in torchaudio 2.10+; assume soundfile available\n        available_backends = getattr(torchaudio, \"list_audio_backends\", lambda: [\"soundfile\"])()",
+        )
+        changed = True
+
+    # Patch 2: set_audio_backend deprecated in torchaudio 2.1+
+    if "torchaudio.set_audio_backend(backend)" in content and "Patched for torchaudio" not in content:
+        content = content.replace(
+            "torchaudio.set_audio_backend(backend)",
+            "pass  # Patched for torchaudio 2.1+: set_audio_backend removed",
+        )
+        changed = True
+    if "torchaudio.set_audio_backend(" in content and "pass  # " not in content:
+        content = content.replace(
+            'torchaudio.set_audio_backend("soundfile")',
+            'pass  # Patched for torchaudio 2.1+: set_audio_backend removed',
+        )
+        changed = True
+
+    if changed:
+        target_file.write_text(content, encoding='utf-8')
+        print("[✓] Patched speechbrain for torchaudio 2.1+/2.10+ compatibility")
         return True
-    
-    # Apply patch - remove or wrap the problematic calls
-    new_content = content.replace(
-        'torchaudio.set_audio_backend(backend)',
-        'pass  # Patched for torchaudio 2.1+: torchaudio.set_audio_backend(backend)'
-    )
-    
-    if new_content != content:
-        target_file.write_text(new_content, encoding='utf-8')
-        print("[✓] Patched speechbrain for torchaudio 2.1+ compatibility")
+
+    if "# Patched for torchaudio" in content or "getattr(torchaudio" in content:
+        print("[✓] speechbrain already patched")
         return True
-    
-    print("[!] Could not find expected code pattern in speechbrain")
-    return False
+
+    print("[✓] speechbrain doesn't need patching")
+    return True
 
 
 if __name__ == "__main__":

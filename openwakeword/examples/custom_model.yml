@@ -28,6 +28,10 @@ augmentation_batch_size: 16
 # The path to a fork of the piper-sample-generator repository for TTS (https://github.com/dscripka/piper-sample-generator)
 piper_sample_generator_path: "./piper-sample-generator"
 
+# Optional: Piper TTS voice model (filename in piper-sample-generator/models/ or absolute path).
+# Omit to use default en_US-libritts_r-medium. Examples: "en_GB-alba-medium" (British English Female), "en_GB-cori-medium"
+# piper_model: "en_GB-alba-medium"
+
 # The output directory for the generated synthetic clips, openwakeword features, and trained models
 # Sub-directories will be automatically created for train and test clips for both positive and negative examples
 output_dir: "./my_custom_model"

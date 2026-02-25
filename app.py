@@ -40,6 +40,13 @@ st.title("OpenWakeWord Custom Model Trainer")
 st.sidebar.header("Configuration")
 
 target_word = st.sidebar.text_input("Target Wakeword", value="", placeholder="e.g. hey jarvis")
+# Optional: use a specific Piper TTS voice (e.g. British English Female only)
+piper_voice = st.sidebar.text_input(
+    "Piper voice (optional)",
+    value="",
+    placeholder="e.g. en_GB-alba-medium (British English Female)",
+    help="Leave empty for default (en_US). Use en_GB-alba-medium for British English Female only. Download the voice first: python download_piper_voice.py en_GB-alba-medium",
+)
 # Sanitize model name: replace spaces with underscores, strip characters invalid on Windows
 import re as _re
 model_name = _re.sub(r'[\\/:*?"<>|]', '', target_word.replace(" ", "_")) if target_word else ""
@@ -387,6 +394,10 @@ if st.session_state.start_training_trigger:
         # Update config
         config["target_phrase"] = [target_word]
         config["model_name"] = model_name
+        if piper_voice and piper_voice.strip():
+            config["piper_model"] = piper_voice.strip()
+        elif "piper_model" in config:
+            del config["piper_model"]  # use default when field cleared
         config["n_samples"] = number_of_examples
         config["n_samples_val"] = max(500, number_of_examples // 10)
         config["steps"] = number_of_training_steps
