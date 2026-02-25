@@ -189,7 +189,7 @@ python check_opset.py my_model.onnx
 |-------|----------|
 | GPU detected but "no kernel image" | Very new GPU (e.g., RTX 50 series). Use "Force CPU Mode" checkbox in WebUI |
 | Training fails on GPU | Enable "Force CPU Mode" in WebUI sidebar |
-| CUDA not available | Install NVIDIA drivers or use CPU mode |
+| CUDA not available | Use the **.venv312** env (Python 3.12 + PyTorch cu118). Run `.\run_webui.ps1` — it prefers .venv312 when present. Or activate .venv312 and run `streamlit run app.py`. |
 | Wrong GPU detected | Set `CUDA_VISIBLE_DEVICES=0` environment variable |
 
 The WebUI has a **"Force CPU Mode"** checkbox under Hardware settings that lets you disable GPU even if one is detected. This is useful for:
