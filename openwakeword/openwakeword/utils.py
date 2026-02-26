@@ -572,7 +572,14 @@ def compute_features_from_generator(generator, n_total, clip_duration, output_fi
 
     # Get batch size by pulling one value from the generator and store features
     row_counter = 0
-    audio_data = next(generator)
+    try:
+        audio_data = next(generator)
+    except StopIteration:
+        raise ValueError(
+            "Feature generator yielded no batches. The clip directory is likely empty (no .wav files). "
+            "Ensure clip generation has run for this category (positive_train, positive_test, negative_train, negative_test) "
+            "and produced .wav files before computing features."
+        ) from None
     batch_size = audio_data.shape[0]
 
     if batch_size > n_total:

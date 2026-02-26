@@ -265,6 +265,10 @@ If training fails with import or runtime errors:
 `pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118`
 Ensure your NVIDIA driver is **≥ 520** (Windows). You do not need to install the CUDA Toolkit; the PyTorch wheel includes the runtime.
 
+**Installing dependencies into .venv312 (GPU env):** The main `install.ps1` installs into `.venv` (default Python). When you use `.venv312` for GPU, install the project deps there too:
+`.\\.venv312\\Scripts\\pip.exe install -e ./openwakeword -r requirements.txt`
+If that fails on **onnxsim** (needs CMake), install the rest without it or install [CMake](https://cmake.org/download/) and retry. You can also install packages one-by-one as `ModuleNotFoundError` appears.
+
 The WebUI has a **"Force CPU Mode"** checkbox under Hardware settings that lets you disable GPU even if one is detected. This is useful for:
 - Very new GPUs that don't have PyTorch kernels yet
 - GPUs with insufficient memory

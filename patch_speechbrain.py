@@ -67,14 +67,14 @@ def patch_speechbrain():
 
     if changed:
         target_file.write_text(content, encoding='utf-8')
-        print("[✓] Patched speechbrain for torchaudio 2.1+/2.10+ compatibility")
+        print("[OK] Patched speechbrain for torchaudio 2.1+/2.10+ compatibility")
         return True
 
     if "# Patched for torchaudio" in content or "getattr(torchaudio" in content:
-        print("[✓] speechbrain already patched")
+        print("[OK] speechbrain already patched")
         return True
 
-    print("[✓] speechbrain doesn't need patching")
+    print("[OK] speechbrain doesn't need patching")
     return True
 
 

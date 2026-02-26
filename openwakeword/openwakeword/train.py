@@ -673,8 +673,7 @@ if __name__ == '__main__':
     # Note: app.py already sets output_dir to a folder named after the model,
     # so we don't need to create another model_name subfolder here
     config["output_dir"] = os.path.abspath(config["output_dir"])
-    if not os.path.exists(config["output_dir"]):
-        os.mkdir(config["output_dir"])
+    os.makedirs(config["output_dir"], exist_ok=True)
 
     # Training data goes directly into output_dir (which is already named after the model)
     positive_train_output_dir = os.path.join(config["output_dir"], "positive_train")
@@ -682,6 +681,9 @@ if __name__ == '__main__':
     negative_train_output_dir = os.path.join(config["output_dir"], "negative_train")
     negative_test_output_dir = os.path.join(config["output_dir"], "negative_test")
     feature_save_dir = config["output_dir"]
+    # Create all clip dirs upfront so they exist even when "Generate Clips" is skipped
+    for d in (positive_train_output_dir, positive_test_output_dir, negative_train_output_dir, negative_test_output_dir):
+        os.makedirs(d, exist_ok=True)
 
     # Resolve optional Piper TTS model (e.g. en_GB-alba-medium for British English Female)
     piper_model = config.get("piper_model")
@@ -861,6 +863,19 @@ if __name__ == '__main__':
         target_device = "cuda:0" if use_gpu else "cpu"
         
         if not os.path.exists(os.path.join(feature_save_dir, "positive_features_train.npy")) or args.overwrite is True:
+            # Require at least one .wav per category so feature generators are not empty
+            for label, dir_path in [
+                ("positive_train", positive_train_output_dir),
+                ("positive_test", positive_test_output_dir),
+                ("negative_train", negative_train_output_dir),
+                ("negative_test", negative_test_output_dir),
+            ]:
+                n_wavs = len(list(Path(dir_path).glob("*.wav")))
+                if n_wavs == 0:
+                    raise FileNotFoundError(
+                        f"No .wav files in {label} ({dir_path}). "
+                        "Run with --generate_clips first so all four clip categories are populated, then run again."
+                    )
             positive_clips_train = [str(i) for i in Path(positive_train_output_dir).glob("*.wav")]*config["augmentation_rounds"]
             positive_clips_train_generator = augment_clips(positive_clips_train, total_length=config["total_length"],
                                                            batch_size=config["augmentation_batch_size"],
@@ -927,6 +942,56 @@ if __name__ == '__main__':
                                             ncpu=ncpu_val)
         else:
             logging.warning("Openwakeword features already exist, skipping data augmentation and feature generation")
+
+    # If we're about to train but feature files are missing (e.g. "Train Model" ran without "Augment Clips"),
+    # compute them now from existing clips so training can proceed.
+    required_features = [
+        os.path.join(feature_save_dir, "positive_features_train.npy"),
+        os.path.join(feature_save_dir, "positive_features_test.npy"),
+        os.path.join(feature_save_dir, "negative_features_train.npy"),
+        os.path.join(feature_save_dir, "negative_features_test.npy"),
+    ]
+    if args.train_model is True and not all(os.path.exists(p) for p in required_features):
+        if any(len(list(Path(d).glob("*.wav"))) == 0 for d in (positive_train_output_dir, positive_test_output_dir, negative_train_output_dir, negative_test_output_dir)):
+            raise FileNotFoundError(
+                "Feature files (e.g. positive_features_test.npy) are missing and one or more clip directories are empty. "
+                "Run with --generate_clips first to create clips, then run again with --train_model (or enable 'Augment Clips' then 'Train Model')."
+            )
+        logging.info("#"*50 + "\nFeature files missing; computing from existing clips before training\n" + "#"*50)
+        use_gpu = torch.cuda.is_available() and not args.force_cpu
+        target_device_aug = "cuda:0" if use_gpu else "cpu"
+        positive_clips_train = [str(i) for i in Path(positive_train_output_dir).glob("*.wav")]*config["augmentation_rounds"]
+        positive_clips_train_generator = augment_clips(positive_clips_train, total_length=config["total_length"],
+                                                       batch_size=config["augmentation_batch_size"],
+                                                       background_clip_paths=background_paths, RIR_paths=rir_paths, device=target_device_aug)
+        positive_clips_test = [str(i) for i in Path(positive_test_output_dir).glob("*.wav")]*config["augmentation_rounds"]
+        positive_clips_test_generator = augment_clips(positive_clips_test, total_length=config["total_length"],
+                                                      batch_size=config["augmentation_batch_size"],
+                                                      background_clip_paths=background_paths, RIR_paths=rir_paths, device=target_device_aug)
+        negative_clips_train = [str(i) for i in Path(negative_train_output_dir).glob("*.wav")]*config["augmentation_rounds"]
+        negative_clips_train_generator = augment_clips(negative_clips_train, total_length=config["total_length"],
+                                                       batch_size=config["augmentation_batch_size"],
+                                                       background_clip_paths=background_paths, RIR_paths=rir_paths, device=target_device_aug)
+        negative_clips_test = [str(i) for i in Path(negative_test_output_dir).glob("*.wav")]*config["augmentation_rounds"]
+        negative_clips_test_generator = augment_clips(negative_clips_test, total_length=config["total_length"],
+                                                      batch_size=config["augmentation_batch_size"],
+                                                      background_clip_paths=background_paths, RIR_paths=rir_paths, device=target_device_aug)
+        n_cpus = os.cpu_count() or 1
+        n_cpus = n_cpus // 2
+        target_device = "gpu" if use_gpu else "cpu"
+        ncpu_val = 1 if use_gpu else n_cpus
+        compute_features_from_generator(positive_clips_train_generator, n_total=len(os.listdir(positive_train_output_dir)),
+                                        clip_duration=config["total_length"],
+                                        output_file=required_features[0], device=target_device, ncpu=ncpu_val)
+        compute_features_from_generator(negative_clips_train_generator, n_total=len(os.listdir(negative_train_output_dir)),
+                                        clip_duration=config["total_length"],
+                                        output_file=required_features[2], device=target_device, ncpu=ncpu_val)
+        compute_features_from_generator(positive_clips_test_generator, n_total=len(os.listdir(positive_test_output_dir)),
+                                        clip_duration=config["total_length"],
+                                        output_file=required_features[1], device=target_device, ncpu=ncpu_val)
+        compute_features_from_generator(negative_clips_test_generator, n_total=len(os.listdir(negative_test_output_dir)),
+                                        clip_duration=config["total_length"],
+                                        output_file=required_features[3], device=target_device, ncpu=ncpu_val)
 
     # Create openwakeword model
     if args.train_model is True:

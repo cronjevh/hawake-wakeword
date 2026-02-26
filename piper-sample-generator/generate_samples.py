@@ -89,8 +89,8 @@ def generate_samples(
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Prepare iterators
-    if isinstance(text, str) and os.path.exists(text):
+    # Prepare iterators (use isfile so a directory named like the phrase, e.g. "Alexa", is not opened as a text file)
+    if isinstance(text, str) and os.path.isfile(text):
         texts = it.cycle(
             [
                 i.strip()
