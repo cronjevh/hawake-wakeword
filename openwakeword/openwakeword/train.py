@@ -1092,6 +1092,9 @@ if __name__ == '__main__':
         # Export the trained model to onnx
         oww.export_model(model=best_model, model_name=config["model_name"], output_dir=config["output_dir"])
 
-        # Convert the model from onnx to tflite format
-        convert_onnx_to_tflite(os.path.join(config["output_dir"], config["model_name"] + ".onnx"),
-                               os.path.join(config["output_dir"], config["model_name"] + ".tflite"))
+        # Convert the model from onnx to tflite format (optional; ONNX is sufficient for many use cases)
+        try:
+            convert_onnx_to_tflite(os.path.join(config["output_dir"], config["model_name"] + ".onnx"),
+                                   os.path.join(config["output_dir"], config["model_name"] + ".tflite"))
+        except Exception as e:
+            logging.warning(f"TFLite conversion skipped ({e}). ONNX model was saved successfully.")

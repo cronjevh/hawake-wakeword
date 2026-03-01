@@ -917,6 +917,10 @@ def trim_mmap(mmap_path):
     # Close memmap handles before file operations (required for Windows)
     del mmap_file1
     del mmap_file2
+    import gc
+    gc.collect()
+    import time
+    time.sleep(0.5)  # allow Windows to release file handle
 
     # Remove old mmaped file
     os.remove(mmap_path)

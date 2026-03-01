@@ -16,7 +16,7 @@ false_activation_penalty = 1500
 # Optional: folder of WAVs of real users saying the wake word (so the model fires on their voice).
 # Use this when the pre-trained Alexa model gives zero detections for your users.
 # Example: user_recordings_dir = Path("alexa_recordings")  or  "C:/path/to/alexa_clips"
-user_recordings_dir = None  # set to a path to add ~20 user recordings as positive training data
+user_recordings_dir = "C:\git\hawake-wakeword\training\alexa8"  # set to a path to add ~20 user recordings as positive training data
 
 python_exe = sys.executable
 

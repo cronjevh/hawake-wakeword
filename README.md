@@ -163,7 +163,7 @@ Edit `train_local.py` to adjust:
 
 ## Zero detections on your users’ voice (e.g. “Alexa”)
 
-If the **pre-trained Alexa model gives no detections** when your end-users (e.g. elderly users with different accents or speech) say “Alexa”, the verifier approach cannot help — the verifier only runs *after* the base model fires. Instead, **train a custom Alexa model and feed in the users’ own recordings** so the model learns to fire on their voice.
+If the **pre-trained Alexa model gives no detections** when your end-users say “Alexa” (or your custom-trained model is worse than the pre-trained one), the verifier cannot help — it only runs *after* the base model fires. The supported approach is to **train a custom wake word model and include the users’ own recordings** as positive training data so the model learns to fire on their voice. This path is implemented and viable in the current codebase.
 
 1. **Record ~20 short WAVs** of the target users saying “Alexa” (any sample rate; the pipeline will convert to 16 kHz mono).
 2. Put them in a folder, e.g. `alexa_recordings/`.

@@ -60,6 +60,13 @@ number_of_examples = st.sidebar.slider("Number of Examples", min_value=100, max_
 number_of_training_steps = st.sidebar.slider("Training Steps", min_value=100, max_value=50000, value=5000, step=100, help="How many steps to train the model.")
 false_activation_penalty = st.sidebar.slider("False Activation Penalty", min_value=100, max_value=5000, value=1500, step=50, help="Penalizes false positives. Higher values reduce false positives but might lower recall.")
 
+user_recordings_dir = st.sidebar.text_input(
+    "User recordings folder (optional)",
+    value="",
+    placeholder="e.g. alexa_recordings or C:/path/to/clips",
+    help="Folder of WAVs of real users saying the wake word. Added as positive training data so the model fires on their voice. Use when the pre-trained model gives zero detections for your users.",
+)
+
 st.sidebar.subheader("ONNX Export")
 onnx_opset = st.sidebar.selectbox(
     "Target Opset Version",
@@ -405,6 +412,18 @@ if st.session_state.start_training_trigger:
         config["target_recall"] = 0.25
         config["output_dir"] = str(current_dir / model_name)
         config["max_negative_weight"] = false_activation_penalty
+
+        if user_recordings_dir and user_recordings_dir.strip():
+            path = Path(user_recordings_dir.strip())
+            if not path.is_absolute():
+                path = current_dir / path
+            if path.is_dir() and any(path.glob("*.wav")):
+                config["user_positive_clips_dir"] = str(path)
+                st.info(f"✅ User recordings will be added from: {path}")
+            elif not path.is_dir():
+                st.warning(f"⚠️ User recordings folder not found: {path} (ignored)")
+            else:
+                st.warning(f"⚠️ No .wav files in {path} (ignored)")
         
         # Background audio paths - filter to only existing directories with audio files
         audioset_dir = current_dir / 'audioset_16k'
